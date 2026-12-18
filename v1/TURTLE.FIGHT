@@ -1,1 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TURTLE.FIGHT // 激龟快打联机版 v1.0</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+    onerror="var s=document.createElement('script');s.src='https://unpkg.com/@supabase/supabase-js@2';document.head.appendChild(s);">
+  </script>
+  <style>
+    :root {
+      --bg: #080a14;
+      --cyan: #00f3ff;
+      --yellow: #fcee0a;
+      --red: #ff2a55;
+      --green: #00ff9d;
+      --mono: 'JetBrains Mono', 'Consolas', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+    html, body {
+      width: 100%; height: 100dvh; overflow: hidden;
+      background: radial-gradient(circle at 50% 20%, #1a1638 0%, var(--bg) 80%);
+      color: #eefaff; font-family: var(--mono);
+      user-select: none; -webkit-user-select: none; touch-action: none;
+    }
 
+    /* 顶部栏 */
+    .topbar {
+      height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between;
+      background: rgba(8, 10, 20, 0.96); border-bottom: 1px solid rgba(0, 243, 255, 0.35);
+      font-size: 12px; gap: 6px; position: relative; z-index: 40;
+    }
+    .brand { display: flex; align-items: center; gap: 6px; font-weight: 900; color: var(--yellow); letter-spacing: 1px; white-space: nowrap; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); }
+    .dot.live { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .badges { display: flex; gap: 6px; align-items: center; overflow: hidden; }
+    .badge { padding: 2px 8px; border: 1px solid rgba(0, 243, 255, 0.35); background: rgba(0, 243, 255, 0.08); border-radius: 3px; font-size: 11px; white-space: nowrap; }
+    .btns { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+    .btn {
+      padding: 4px 8px; background: rgba(0, 243, 255, 0.12); border: 1px solid rgba(0, 243, 255, 0.5);
+      color: var(--cyan); font-family: inherit; font-size: 11px; cursor: pointer; border-radius: 3px; white-space: nowrap;
+    }
+    .btn:hover, .btn:active { background: var(--cyan); color: #050811; }
+    .btn.warn { border-color: var(--yellow); color: var(--yellow); background: rgba(252, 238, 10, 0.12); }
+    .btn.warn:hover { background: var(--yellow); color: #050811; }
+
+    /* 主舞台 */
+    .stage {
+      height: calc(100dvh - 44px); display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 8px; gap: 8px; position: relative;
+    }
+    .canvas-box {
+      position: relative; border: 2px solid rgba(0, 243, 255, 0.5); border-radius: 4px;
+      box-shadow: 0 0 36px rgba(0, 0, 0, 0.85); background: #05070f; overflow: hidden;
+    }
+    canvas#game {
+      display: block;
+      width: min(960px, 98vw, calc((100dvh - 115px) * 1.7777));
+      height: auto; aspect-ratio: 16 / 9;
+    }
+
+    /* 选人条 */
+    .char-bar {
+      display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center;
+      background: rgba(10, 14, 28, 0.9); padding: 6px 10px; border: 1px solid rgba(0, 243, 255, 0.3); border-radius: 4px;
+      font-size: 11px;
+    }
+    .char-btn {
+      padding: 4px 9px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06);
+      color: #fff; cursor: pointer; border-radius: 3px; font-family: inherit; font-size: 11px; font-weight: 700;
+    }
+    .char-btn.active { border-color: var(--yellow); background: rgba(252, 238, 10, 0.22); color: var(--yellow); }
+
+    .controls-hint { font-size: 11px; color: rgba(230, 248, 255, 0.72); text-align: center; }
+    .controls-hint span { color: var(--yellow); font-weight: 700; }
+
+    /* 触控手柄（手机/iPad） */
+    .touch-hud {
+      display: none; position: fixed; inset: auto 0 max(12px, env(safe-area-inset-bottom)) 0; z-index: 35;
+      padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+      justify-content: space-between; align-items: flex-end; pointer-events: none;
+    }
+    body.touch-on .touch-hud { display: flex; }
+
+    .joy-zone {
+      position: relative; width: 132px; height: 132px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(0,243,255,0.16), rgba(0,243,255,0.04));
+      border: 2px solid rgba(0,243,255,0.48); pointer-events: auto; display: flex; align-items: center; justify-content: center;
+    }
+    .joy-knob {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #66f9ff, #009bb5);
+      border: 2px solid #fff; pointer-events: none;
+    }
+
+    .arcade-pad { position: relative; width: 195px; height: 145px; pointer-events: auto; }
+    .a-btn {
+      position: absolute; border-radius: 50%; font-family: inherit; font-weight: 900; color: #fff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.6); font-size: 12px; line-height: 1.1;
+    }
+    .a-punch { left: 10px; bottom: 10px; width: 64px; height: 64px; background: rgba(0, 170, 255, 0.72); border: 2px solid #70d6ff; }
+    .a-kick  { right: 54px; bottom: 48px; width: 64px; height: 64px; background: rgba(255, 140, 0, 0.75); border: 2px solid #ffd166; }
+    .a-sp    { right: 0; bottom: 0; width: 68px; height: 68px; background: rgba(255, 42, 85, 0.8); border: 2.5px solid var(--yellow); color: var(--yellow); }
+    .a-grab  { left: 20px; top: 0; width: 52px; height: 52px; background: rgba(184, 77, 255, 0.72); border: 2px solid #e0aaff; font-size: 11px; }
+    .a-btn:active { transform: scale(0.92); }
+
+    #toast {
+      position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 90;
+      padding: 6px 14px; background: rgba(6, 14, 28, 0.96); border: 1px solid var(--yellow);
+      color: var(--yellow); font-size: 12px; border-radius: 4px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    #toast.show { opacity: 1; }
+
+    @media (orientation: portrait) {
+      .stage { justify-content: flex-start; padding-top: 10px; }
+      canvas#game { width: 98vw; }
+      .controls-hint { display: none; }
+    }
+    @media (orientation: landscape) and (max-height: 540px) {
+      .topbar { height: 34px; }
+      .stage { height: calc(100dvh - 34px); padding: 2px; gap: 4px; }
+      .char-bar, .controls-hint { display: none; }
+      canvas#game { width: min(98vw, calc((100dvh - 40px) * 1.7777)); }
+      .joy-zone, .arcade-pad { opacity: 0.82; transform: scale(0.88); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot" id="net-dot"></span><span>TURTLE.FIGHT</span></div>
+    <div class="badges">
+      <span class="badge" id="role-badge">角色: P1 (房主)</span>
+      <span class="badge" id="room-badge">房: TURTLE-1</span>
+    </div>
+    <div class="btns">
+      <button class="btn warn" id="btn-rematch">重开一局</button>
+      <button class="btn" id="btn-invite">邀请对战</button>
+      <button class="btn" id="btn-touch">手柄</button>
+      <button class="btn" id="btn-bgm">BGM:开</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="canvas-box">
+      <canvas id="game" width="960" height="540"></canvas>
+    </div>
+
+    <div class="char-bar" id="char-bar">
+      <span style="color:#00f3ff;">选择角色:</span>
+    </div>
+
+    <div class="controls-hint">
+      <span>A / D</span> 移动(拉后防御) | <span>W</span> 跳跃 | <span>S</span> 下蹲 | <span>J</span> 拳 | <span>K</span> 脚 | <span>L</span> 必杀/能量球超杀 | <span>U</span> 近身投技
+    </div>
+  </main>
+
+  <!-- 手机/iPad 虚拟摇杆与街机 4 键 -->
+  <div class="touch-hud">
+    <div class="joy-zone" id="joy-zone"><div class="joy-knob" id="joy-knob"></div></div>
+    <div class="arcade-pad">
+      <button class="a-btn a-grab" id="tb-grab">投技</button>
+      <button class="a-btn a-punch" id="tb-punch">拳</button>
+      <button class="a-btn a-kick" id="tb-kick">脚</button>
+      <button class="a-btn a-sp" id="tb-sp">必杀</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    (() => {
+      const SUPABASE_URL = 'https://uhshuqkxmmiinryqsujh.supabase.co';
+      const SUPABASE_ANON_KEY = 'sb_publishable_inprP8DwlqK1xj607ZUTmw_lBLwecUY';
+      const DEFAULT_ROOM = 'TURTLE-1';
+
+      const W = 960, H = 540, GROUND_Y = 465;
+      const GRAVITY = 0.85;
+
+      // 5 名经典角色数据
+      const ROSTER = [
+        { id: 'leo',   name: '莱昂纳多', color: '#2ea043', band: '#00aaff', speed: 5.4, spName: '旋风腿',   spType: 'dash_kick' },
+        { id: 'raph',  name: '拉斐尔',   color: '#2d8a3e', band: '#ff2a55', speed: 5.7, spName: '铁头钻',   spType: 'drill' },
+        { id: 'mikey', name: '米开朗基罗', color: '#38b049', band: '#ff8c00', speed: 6.4, spName: '火箭飞腿', spType: 'fly_kick' },
+        { id: 'don',   name: '多纳泰罗', color: '#2b7a4b', band: '#b84dff', speed: 5.2, spName: '回旋升龙', spType: 'uppercut' },
+        { id: 'shred', name: '施莱德',   color: '#5c667a', band: '#ff00ea', speed: 5.9, spName: '暗影地冰波', spType: 'wave', isBoss: true }
+      ];
+
+      // ================== 1. Web Audio 复古街机音效与 BGM ==================
+      let audioCtx = null, bgmOn = true, bgmStarted = false, bgmStep = 0;
+      const BGM_BASS = [110, 110, 130.8, 146.8, 110, 110, 164.8, 146.8];
+
+      function initAudio() {
+        if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (!bgmStarted && audioCtx) { bgmStarted = true; startBgm(); }
+      }
+      function startBgm() {
+        setInterval(() => {
+          if (!bgmOn || !audioCtx || audioCtx.state !== 'running') return;
+          try {
+            const now = audioCtx.currentTime, f = BGM_BASS[bgmStep++ % BGM_BASS.length];
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = 'square'; o.frequency.setValueAtTime(f, now);
+            g.gain.setValueAtTime(0.016, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now + 0.14);
+          } catch (_) {}
+        }, 150);
+      }
+      function playSfx(type) {
+        initAudio(); if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.connect(g); g.connect(audioCtx.destination);
+          if (type === 'hit') { o.type = 'sawtooth'; o.frequency.setValueAtTime(190, now); o.frequency.exponentialRampToValueAtTime(45, now + 0.11); g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.11); o.start(now); o.stop(now + 0.12); }
+          else if (type === 'block') { o.type = 'square'; o.frequency.setValueAtTime(880, now); o.frequency.exponentialRampToValueAtTime(420, now + 0.06); g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.06); o.start(now); o.stop(now + 0.07); }
+          else if (type === 'sp') { o.type = 'sawtooth'; o.frequency.setValueAtTime(320, now); o.frequency.exponentialRampToValueAtTime(980, now + 0.22); g.gain.setValueAtTime(0.1, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.22); o.start(now); o.stop(now + 0.23); }
+          else if (type === 'orb') { o.type = 'triangle'; o.frequency.setValueAtTime(523, now); o.frequency.setValueAtTime(784, now + 0.08); o.frequency.setValueAtTime(1046, now + 0.16); g.gain.setValueAtTime(0.1, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.28); o.start(now); o.stop(now + 0.3); }
+          else if (type === 'ko') { o.type = 'sawtooth'; o.frequency.setValueAtTime(150, now); o.frequency.exponentialRampToValueAtTime(25, now + 0.65); g.gain.setValueAtTime(0.2, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.65); o.start(now); o.stop(now + 0.66); }
+          else { o.type = 'triangle'; o.frequency.setValueAtTime(420, now); o.frequency.exponentialRampToValueAtTime(160, now + 0.06); g.gain.setValueAtTime(0.06, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.06); o.start(now); o.stop(now + 0.07); }
+        } catch (_) {}
+      }
+
+      // ================== 2. 游戏核心状态 ==================
+      const $ = (id) => document.getElementById(id);
+      const canvas = $('game'), ctx = canvas.getContext('2d');
+      const params = new URLSearchParams(window.location.search);
+      const roomId = (params.get('room') || DEFAULT_ROOM).replace(/[^a-zA-Z0-9_-]/g, '') || DEFAULT_ROOM;
+      $('room-badge').textContent = `房: ${roomId}`;
+
+      const myId = 'F_' + Math.random().toString(36).slice(2, 9);
+      const joinedAt = Date.now();
+      let role = 'P1'; // 'P1', 'P2', 'SPEC'
+      let hasRemoteP2 = false;
+      let sb = null, channel = null;
+
+      let hitstop = 0, shake = 0, roundTimer = 99, timerAccum = 0, roundOver = false, winnerText = '';
+      let orb = null, orbCooldown = 14 * 60; // 每 14~16 秒空投一颗能量球
+      const projectiles = [], sparks = [];
+
+      function createFighter(side, charIdx) {
+        const c = ROSTER[charIdx % ROSTER.length];
+        return {
+          side, charIdx, name: c.name, color: c.color, band: c.band, speed: c.speed, spType: c.spType, isBoss: !!c.isBoss,
+          x: side === 'P1' ? 240 : 720, y: GROUND_Y, vx: 0, vy: 0,
+          facing: side === 'P1' ? 1 : -1,
+          hp: 100, maxHp: 100,
+          state: 'idle', stateFrame: 0, hitRegistered: false,
+          combo: 0, hasOrb: false
+        };
+      }
+
+      let p1 = createFighter('P1', 0);
+      let p2 = createFighter('P2', 4);
+
+      const localInput = { left: false, right: false, up: false, down: false, punch: false, kick: false, sp: false, grab: false };
+      const remoteP2Input = { left: false, right: false, up: false, down: false, punch: false, kick: false, sp: false, grab: false };
+
+      function showToast(msg) {
+        const t = $('toast'); t.textContent = msg; t.classList.add('show');
+        clearTimeout(t._tid); t._tid = setTimeout(() => t.classList.remove('show'), 2200);
+      }
+
+      function resetRound(c1 = p1.charIdx, c2 = p2.charIdx) {
+        p1 = createFighter('P1', c1);
+        p2 = createFighter('P2', c2);
+        projectiles.length = 0; sparks.length = 0;
+        orb = null; orbCooldown = 14 * 60;
+        roundTimer = 99; roundOver = false; winnerText = ''; hitstop = 0; shake = 0;
+      }
+
+      // ================== 3. 格斗状态机与双盒判定 ==================
+      function spawnSparks(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 7;
+          sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 16, maxLife: 16, color, size: 3 + Math.random() * 4 });
+        }
+      }
+
+      function getHurtbox(f) {
+        const h = f.state === 'crouch' ? 74 : 112;
+        return { x: f.x - 28, y: f.y - h, w: 56, h };
+      }
+
+      function getHitbox(f) {
+        if (f.state === 'punch' && f.stateFrame >= 4 && f.stateFrame <= 9) {
+          return { x: f.facing === 1 ? f.x + 12 : f.x - 68, y: f.y - 90, w: 56, h: 24, dmg: 7, stun: 14, kb: 6 };
+        }
+        if (f.state === 'kick' && f.stateFrame >= 6 && f.stateFrame <= 13) {
+          return { x: f.facing === 1 ? f.x + 12 : f.x - 78, y: f.y - 68, w: 66, h: 28, dmg: 11, stun: 18, kb: 9 };
+        }
+        if (f.state === 'special' && f.spType !== 'wave' && f.stateFrame >= 5 && f.stateFrame <= 20) {
+          return { x: f.facing === 1 ? f.x - 10 : f.x - 74, y: f.y - 98, w: 84, h: 72, dmg: 16, stun: 24, kb: 12 };
+        }
+        return null;
+      }
+
+      function rectOverlap(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      }
+
+      function applyHit(attacker, defender, dmg, stun, kb, hitX, hitY) {
+        if (defender.state === 'ko') return;
+        const defInput = defender.side === 'P1' ? localInput : (hasRemoteP2 ? remoteP2Input : aiInput);
+        const holdingBack = (defender.facing === 1 && defInput.left) || (defender.facing === -1 && defInput.right);
+        const canBlock = holdingBack && (defender.state === 'idle' || defender.state === 'walk' || defender.state === 'crouch' || defender.state === 'blockstun');
+
+        if (canBlock) {
+          defender.hp = Math.max(1, defender.hp - Math.ceil(dmg * 0.2));
+          defender.state = 'blockstun'; defender.stateFrame = Math.floor(stun * 0.65);
+          defender.vx = -defender.facing * (kb * 0.6);
+          hitstop = 4; spawnSparks(hitX, hitY, '#00f3ff', 10); playSfx('block');
+        } else {
+          defender.hp = Math.max(0, defender.hp - dmg);
+          defender.state = defender.hp <= 0 ? 'ko' : 'hitstun';
+          defender.stateFrame = stun;
+          defender.vx = -defender.facing * kb;
+          if (defender.hp <= 0) {
+            defender.vy = -10; roundOver = true;
+            winnerText = `${attacker.side} ${attacker.name} K.O. 获胜！`;
+            hitstop = 14; shake = 18; playSfx('ko');
+          } else {
+            attacker.combo++;
+            hitstop = 6; shake = 8; playSfx('hit');
+          }
+          spawnSparks(hitX, hitY, '#ff2a55', 16);
+        }
+      }
+
+      function stepFighter(f, opp, inp) {
+        // 自动面向对手（非攻击/非受击时）
+        if (f.state === 'idle' || f.state === 'walk' || f.state === 'crouch') {
+          f.facing = opp.x >= f.x ? 1 : -1;
+        }
+
+        const onGround = f.y >= GROUND_Y;
+        const canAct = (f.state === 'idle' || f.state === 'walk' || f.state === 'crouch' || (f.state === 'jump' && !onGround));
+
+        if (canAct && !roundOver) {
+          if (inp.grab && onGround && Math.abs(f.x - opp.x) < 76 && opp.state !== 'ko' && opp.y >= GROUND_Y - 10) {
+            // 近身投技（无视防御！）
+            f.state = 'punch'; f.stateFrame = 0; f.hitRegistered = true;
+            opp.hp = Math.max(0, opp.hp - 15);
+            opp.state = opp.hp <= 0 ? 'ko' : 'hitstun'; opp.stateFrame = 28;
+            opp.vx = f.facing * 13; opp.vy = -9;
+            hitstop = 8; shake = 10; spawnSparks((f.x + opp.x) / 2, f.y - 70, '#fcee0a', 18); playSfx('hit');
+            if (opp.hp <= 0) { roundOver = true; winnerText = `${f.side} ${f.name} 投技 K.O.！`; playSfx('ko'); }
+          } else if (inp.sp) {
+            if (f.hasOrb) {
+              // 释放能量球究极波动弹！
+              f.hasOrb = false; f.state = 'special'; f.stateFrame = 0; f.hitRegistered = true;
+              projectiles.push({ owner: f.side, x: f.x + f.facing * 45, y: f.y - 68, vx: f.facing * 12.5, r: 28, dmg: 28, super: true, color: '#fcee0a' });
+              playSfx('sp'); shake = 10;
+            } else {
+              f.state = 'special'; f.stateFrame = 0; f.hitRegistered = false;
+              playSfx('sp');
+              if (f.spType === 'wave') {
+                projectiles.push({ owner: f.side, x: f.x + f.facing * 42, y: f.y - 62, vx: f.facing * 9.5, r: 16, dmg: 13, super: false, color: f.band });
+                f.hitRegistered = true;
+              } else if (f.spType === 'uppercut') {
+                f.vy = -14; f.vx = f.facing * 5;
+              } else {
+                f.vx = f.facing * 11;
+                if (f.spType === 'fly_kick') f.vy = -6;
+              }
+            }
+          } else if (inp.punch) {
+            f.state = 'punch'; f.stateFrame = 0; f.hitRegistered = false; playSfx('whoosh');
+          } else if (inp.kick) {
+            f.state = 'kick'; f.stateFrame = 0; f.hitRegistered = false; playSfx('whoosh');
+          } else if (onGround) {
+            if (inp.up) { f.vy = -17.5; f.state = 'jump'; }
+            else if (inp.down) { f.state = 'crouch'; f.vx = 0; }
+            else if (inp.left) { f.state = 'walk'; f.vx = -f.speed; }
+            else if (inp.right) { f.state = 'walk'; f.vx = f.speed; }
+            else { f.state = 'idle'; f.vx = 0; }
+          }
+        }
+
+        // 状态帧推进
+        if (f.state === 'punch' || f.state === 'kick' || f.state === 'special') {
+          f.stateFrame++;
+          if (f.state === 'punch' || f.state === 'kick') f.vx *= 0.78;
+          else f.vx *= 0.92;
+          const maxF = f.state === 'punch' ? 15 : (f.state === 'kick' ? 20 : 28);
+          if (f.stateFrame >= maxF) { f.state = onGround ? 'idle' : 'jump'; f.stateFrame = 0; }
+        } else if (f.state === 'hitstun' || f.state === 'blockstun') {
+          f.stateFrame--; f.vx *= 0.86;
+          if (f.stateFrame <= 0) { f.state = 'idle'; opp.combo = 0; }
+        } else if (f.state === 'ko') {
+          f.vx *= 0.92;
+        }
+
+        // 物理位移与重力
+        f.x += f.vx;
+        f.y += f.vy;
+        if (f.y < GROUND_Y) { f.vy += GRAVITY; }
+        else { f.y = GROUND_Y; f.vy = 0; if (f.state === 'jump') f.state = 'idle'; }
+
+        f.x = Math.max(45, Math.min(W - 45, f.x));
+
+        // 攻击框碰撞检测
+        if (!f.hitRegistered && !roundOver) {
+          const hb = getHitbox(f);
+          if (hb && rectOverlap(hb, getHurtbox(opp))) {
+            f.hitRegistered = true;
+            applyHit(f, opp, hb.dmg, hb.stun, hb.kb, (f.x + opp.x) / 2, hb.y + 12);
+          }
+        }
+      }
+
+      // ================== 4. 简易战术 AI（单人练手用） ==================
+      const aiInput = { left: false, right: false, up: false, down: false, punch: false, kick: false, sp: false, grab: false };
+      let aiTick = 0;
+      function updateAI() {
+        aiTick++;
+        for (const k in aiInput) aiInput[k] = false;
+        if (roundOver || hasRemoteP2) return;
+
+        // 优先抢空投能量球！
+        const targetX = orb ? orb.x : p1.x;
+        const dist = targetX - p2.x;
+
+        if (Math.abs(dist) > 78) {
+          if (dist > 0) aiInput.right = true; else aiInput.left = true;
+          if (Math.random() < 0.015) aiInput.sp = true;
+        } else {
+          if (p1.state === 'punch' || p1.state === 'kick' || p1.state === 'special') {
+            // 概率拉后防御
+            if (Math.random() < 0.45) { if (p2.facing === 1) aiInput.left = true; else aiInput.right = true; }
+          } else if (aiTick % 18 === 0) {
+            const r = Math.random();
+            if (p2.hasOrb || r < 0.22) aiInput.sp = true;
+            else if (r < 0.55) aiInput.punch = true;
+            else if (r < 0.85) aiInput.kick = true;
+            else aiInput.grab = true;
+          }
+        }
+      }
+
+      // ================== 5. 主物理步进（仅房主 P1 运行权威逻辑） ==================
+      function stepSimulation() {
+        if (hitstop > 0) { hitstop--; return; }
+        if (shake > 0) shake *= 0.82;
+
+        if (!roundOver) {
+          timerAccum++;
+          if (timerAccum >= 60) {
+            timerAccum = 0; roundTimer = Math.max(0, roundTimer - 1);
+            if (roundTimer === 0) {
+              roundOver = true;
+              winnerText = p1.hp === p2.hp ? '平局 DRAW!' : (p1.hp > p2.hp ? `时间到！P1 ${p1.name} 获胜` : `时间到！P2 ${p2.name} 获胜`);
+            }
+          }
+
+          // 空投能量球逻辑
+          if (!orb && !p1.hasOrb && !p2.hasOrb) {
+            orbCooldown--;
+            if (orbCooldown <= 0) {
+              orb = { x: 220 + Math.random() * 520, y: 40, vy: 2.2 };
+              orbCooldown = 16 * 60;
+              showToast('⚡ 能量球空投！快冲过去抢夺！');
+            }
+          }
+          if (orb) {
+            orb.y = Math.min(GROUND_Y - 22, orb.y + orb.vy);
+            if (Math.hypot(p1.x - orb.x, (p1.y - 45) - orb.y) < 48) { p1.hasOrb = true; orb = null; playSfx('orb'); showToast(`P1 ${p1.name} 抢到能量球！按必杀发射超杀！`); }
+            else if (Math.hypot(p2.x - orb.x, (p2.y - 45) - orb.y) < 48) { p2.hasOrb = true; orb = null; playSfx('orb'); showToast(`P2 ${p2.name} 抢到能量球！小心超杀！`); }
+          }
+        }
+
+        if (!hasRemoteP2) updateAI();
+        const p2Inp = hasRemoteP2 ? remoteP2Input : aiInput;
+        stepFighter(p1, p2, localInput);
+        stepFighter(p2, p1, p2Inp);
+
+        // 防止两人重叠穿模
+        if (Math.abs(p1.x - p2.x) < 44 && Math.abs(p1.y - p2.y) < 80) {
+          const push = (44 - Math.abs(p1.x - p2.x)) / 2;
+          if (p1.x <= p2.x) { p1.x -= push; p2.x += push; } else { p1.x += push; p2.x -= push; }
+        }
+
+        // 飞行道具更新
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const pr = projectiles[i];
+          pr.x += pr.vx;
+          if (pr.x < -50 || pr.x > W + 50) { projectiles.splice(i, 1); continue; }
+          const target = pr.owner === 'P1' ? p2 : p1;
+          const attacker = pr.owner === 'P1' ? p1 : p2;
+          const hb = { x: pr.x - pr.r, y: pr.y - pr.r, w: pr.r * 2, h: pr.r * 2 };
+          if (rectOverlap(hb, getHurtbox(target))) {
+            applyHit(attacker, target, pr.dmg, pr.super ? 30 : 18, pr.super ? 14 : 8, pr.x, pr.y);
+            projectiles.splice(i, 1);
+          }
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i]; s.x += s.vx; s.y += s.vy; s.life--;
+          if (s.life <= 0) sparks.splice(i, 1);
+        }
+
+        // 清除单次触发按键状态（防止长按连发）
+        localInput.punch = localInput.kick = localInput.sp = localInput.grab = false;
+        remoteP2Input.punch = remoteP2Input.kick = remoteP2Input.sp = remoteP2Input.grab = false;
+      }
+
+      // ================== 6. 复古街机场景与神龟骨骼渲染 ==================
+      function drawFighter(f) {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        // 脚底阴影
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 34, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+        // 抢到能量球的金色霸体光环
+        if (f.hasOrb) {
+          ctx.strokeStyle = '#fcee0a'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(0, -56, 52 + Math.sin(Date.now() / 80) * 4, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        ctx.scale(f.facing, 1);
+        if (f.state === 'ko') { ctx.translate(0, -18); ctx.rotate(-Math.PI / 2); }
+        else if (f.state === 'hitstun') ctx.rotate(-0.18);
+
+        const crouchY = f.state === 'crouch' ? 28 : 0;
+        const bob = f.state === 'idle' ? Math.sin(Date.now() / 140) * 3 : (f.state === 'walk' ? Math.sin(Date.now() / 60) * 5 : 0);
+
+        // 龟壳 / 施莱德披风
+        ctx.fillStyle = f.isBoss ? '#3b1c4a' : '#5e4321';
+        ctx.beginPath(); ctx.ellipse(-10, -56 + crouchY + bob, 18, 30, 0, 0, Math.PI * 2); ctx.fill();
+
+        // 双腿
+        ctx.strokeStyle = f.color; ctx.lineWidth = 11; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-8, -32 + crouchY); ctx.lineTo(-14, -4); ctx.stroke();
+        const kickExt = (f.state === 'kick' || (f.state === 'special' && f.spType.includes('kick'))) ? 48 : 0;
+        ctx.beginPath(); ctx.moveTo(8, -32 + crouchY);
+        if (kickExt) ctx.lineTo(14 + kickExt, -54 + crouchY); else ctx.lineTo(14, -4);
+        ctx.stroke();
+
+        // 躯干与护胸
+        ctx.fillStyle = f.color; ctx.fillRect(-16, -84 + crouchY + bob, 32, 52);
+        ctx.fillStyle = f.isBoss ? '#8e9aaf' : '#e6cc6e';
+        ctx.fillRect(-10, -80 + crouchY + bob, 22, 42);
+
+        // 头部与飘动眼罩头带
+        ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(4, -98 + crouchY + bob, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = f.band; ctx.fillRect(-13, -104 + crouchY + bob, 34, 8);
+        // 飘动头带尾
+        ctx.beginPath(); ctx.moveTo(-13, -100 + crouchY + bob); ctx.lineTo(-32, -94 + crouchY + bob + Math.sin(Date.now() / 90) * 5); ctx.lineWidth = 5; ctx.strokeStyle = f.band; ctx.stroke();
+        // 眼睛
+        ctx.fillStyle = '#fff'; ctx.fillRect(9, -103 + crouchY + bob, 6, 4);
+
+        // 出拳手臂
+        const punchExt = (f.state === 'punch' || f.state === 'special') ? 44 : 0;
+        ctx.strokeStyle = f.color; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(8, -74 + crouchY + bob);
+        ctx.lineTo(24 + punchExt, -74 + crouchY + bob); ctx.stroke();
+        if (punchExt) { ctx.fillStyle = f.band; ctx.beginPath(); ctx.arc(28 + punchExt, -74 + crouchY + bob, 8, 0, Math.PI * 2); ctx.fill(); }
+
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        if (shake > 0.5) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+
+        // 夜景天台背景
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#0d102b'); grad.addColorStop(0.7, '#22184a'); grad.addColorStop(1, '#121521');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+
+        // 远景城市剪影与霓虹窗
+        ctx.fillStyle = '#14132e';
+        for (let i = 0; i < 12; i++) {
+          const bh = 120 + ((i * 73) % 160);
+          ctx.fillRect(i * 85, GROUND_Y - bh, 72, bh);
+        }
+
+        // 擂台地面
+        ctx.fillStyle = '#252938'; ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+        ctx.strokeStyle = '#00f3ff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, GROUND_Y); ctx.lineTo(W, GROUND_Y); ctx.stroke();
+
+        // 空投能量球
+        if (orb) {
+          ctx.save();
+          ctx.fillStyle = '#fcee0a'; ctx.shadowColor = '#ff7b00'; ctx.shadowBlur = 20;
+          ctx.beginPath(); ctx.arc(orb.x, orb.y, 16 + Math.sin(Date.now() / 90) * 2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(orb.x, orb.y, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        drawFighter(p1);
+        drawFighter(p2);
+
+        // 飞行道具与火花
+        for (const pr of projectiles) {
+          ctx.save(); ctx.fillStyle = pr.color; ctx.shadowColor = pr.color; ctx.shadowBlur = 18;
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r * 0.45, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        for (const s of sparks) {
+          ctx.fillStyle = s.color; ctx.globalAlpha = s.life / s.maxLife;
+          ctx.fillRect(s.x, s.y, s.size, s.size);
+        }
+        ctx.globalAlpha = 1;
+
+        // 顶部街机血条与倒计时 HUD
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(36, 22, 370, 26); ctx.fillRect(W - 406, 22, 370, 26);
+        ctx.fillStyle = p1.hp > 30 ? '#00ff9d' : '#ff2a55';
+        ctx.fillRect(38, 24, 366 * (p1.hp / p1.maxHp), 22);
+        ctx.fillStyle = p2.hp > 30 ? '#00ff9d' : '#ff2a55';
+        const p2w = 366 * (p2.hp / p2.maxHp);
+        ctx.fillRect(W - 404 + (366 - p2w), 24, p2w, 22);
+
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'left'; ctx.fillText(`P1 ${p1.name}${p1.hasOrb ? ' ⚡满能' : ''}`, 38, 66);
+        ctx.textAlign = 'right'; ctx.fillText(`${p2.hasOrb ? '⚡满能 ' : ''}${p2.name} ${hasRemoteP2 ? '(P2)' : '(AI)'}`, W - 38, 66);
+
+        ctx.textAlign = 'center'; ctx.fillStyle = '#fcee0a'; ctx.font = 'bold 30px Consolas, monospace';
+        ctx.fillText(String(roundTimer).padStart(2, '0'), W / 2, 46);
+
+        if (p1.combo >= 2) { ctx.textAlign = 'left'; ctx.fillStyle = '#fcee0a'; ctx.font = 'bold 22px sans-serif'; ctx.fillText(`${p1.combo} HITS!`, 40, 110); }
+        if (p2.combo >= 2) { ctx.textAlign = 'right'; ctx.fillStyle = '#fcee0a'; ctx.font = 'bold 22px sans-serif'; ctx.fillText(`${p2.combo} HITS!`, W - 40, 110); }
+
+        if (roundOver) {
+          ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(0, H / 2 - 48, W, 96);
+          ctx.fillStyle = '#fcee0a'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(winnerText, W / 2, H / 2 + 12);
+        }
+        ctx.restore();
+      }
+
+      // ================== 7. Supabase 双人联机 + 观战同步 ==================
+      function broadcast(event, payload) { if (channel) channel.send({ type: 'broadcast', event, payload }).catch(() => {}); }
+
+      async function connectSupabase() {
+        if (!window.supabase) return;
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        channel = sb.channel(`turtle-fight-${roomId}`, { config: { broadcast: { self: false, ack: false }, presence: { key: myId } } });
+
+        channel
+          .on('presence', { event: 'sync' }, () => {
+            const st = channel.presenceState(), list = [];
+            for (const arr of Object.values(st)) if (arr && arr[0]) list.push(arr[0]);
+            list.sort((a, b) => (a.joinedAt - b.joinedAt) || a.id.localeCompare(b.id));
+            const idx = list.findIndex((m) => m.id === myId);
+            role = idx <= 0 ? 'P1' : (idx === 1 ? 'P2' : 'SPEC');
+            hasRemoteP2 = list.length >= 2;
+            $('role-badge').textContent = role === 'P1' ? (hasRemoteP2 ? 'P1 (房主对战)' : 'P1 (单人打AI)') : (role === 'P2' ? 'P2 (挑战者)' : '观战席');
+          })
+          .on('broadcast', { event: 'p2_input' }, ({ payload }) => {
+            if (role !== 'P1' || !payload) return;
+            Object.assign(remoteP2Input, payload);
+          })
+          .on('broadcast', { event: 'pick_char' }, ({ payload }) => {
+            if (!payload) return;
+            if (payload.side === 'P1') p1 = createFighter('P1', payload.charIdx);
+            if (payload.side === 'P2') p2 = createFighter('P2', payload.charIdx);
+          })
+          .on('broadcast', { event: 'rematch' }, () => resetRound())
+          .on('broadcast', { event: 'snapshot' }, ({ payload }) => {
+            if (role === 'P1' || !payload) return;
+            Object.assign(p1, payload.p1); Object.assign(p2, payload.p2);
+            orb = payload.orb; roundTimer = payload.roundTimer; roundOver = payload.roundOver; winnerText = payload.winnerText;
+            projectiles.length = 0; projectiles.push(...(payload.projectiles || []));
+          })
+          .subscribe(async (s) => {
+            if (s === 'SUBSCRIBED') {
+              $('net-dot').classList.add('live');
+              await channel.track({ id: myId, joinedAt });
+            }
+          });
+      }
+
+      // ================== 8. 键盘与触控绑定 ==================
+      function sendP2InputIfNeeded() { if (role === 'P2') broadcast('p2_input', localInput); }
+
+      window.addEventListener('keydown', (e) => {
+        initAudio();
+        const k = e.key.toLowerCase();
+        if (k === 'a' || e.key === 'ArrowLeft') localInput.left = true;
+        if (k === 'd' || e.key === 'ArrowRight') localInput.right = true;
+        if (k === 'w' || e.key === 'ArrowUp') localInput.up = true;
+        if (k === 's' || e.key === 'ArrowDown') localInput.down = true;
+        if (k === 'j') localInput.punch = true;
+        if (k === 'k') localInput.kick = true;
+        if (k === 'l') localInput.sp = true;
+        if (k === 'u') localInput.grab = true;
+        sendP2InputIfNeeded();
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'a' || e.key === 'ArrowLeft') localInput.left = false;
+        if (k === 'd' || e.key === 'ArrowRight') localInput.right = false;
+        if (k === 'w' || e.key === 'ArrowUp') localInput.up = false;
+        if (k === 's' || e.key === 'ArrowDown') localInput.down = false;
+        sendP2InputIfNeeded();
+      });
+
+      // 触控摇杆与 4 键
+      let touchOn = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      const syncTouch = () => { document.body.classList.toggle('touch-on', touchOn); $('btn-touch').textContent = touchOn ? '手柄:开' : '手柄:关'; };
+      syncTouch();
+      $('btn-touch').addEventListener('click', () => { touchOn = !touchOn; syncTouch(); });
+
+      const jz = $('joy-zone'), jk = $('joy-knob'); let jId = null;
+      const setJoy = (cx, cy) => {
+        const r = jz.getBoundingClientRect();
+        let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), d = Math.hypot(dx, dy);
+        if (d > 38) { dx = dx / d * 38; dy = dy / d * 38; }
+        jk.style.transform = `translate(${dx}px,${dy}px)`;
+        localInput.left = dx < -12; localInput.right = dx > 12; localInput.up = dy < -18; localInput.down = dy > 18;
+        sendP2InputIfNeeded();
+      };
+      const resetJoy = () => { jId = null; jk.style.transform = 'translate(0,0)'; localInput.left = localInput.right = localInput.up = localInput.down = false; sendP2InputIfNeeded(); };
+      jz.addEventListener('touchstart', (e) => { e.preventDefault(); initAudio(); if (jId === null && e.changedTouches[0]) { jId = e.changedTouches[0].identifier; setJoy(e.changedTouches[0].clientX, e.changedTouches[0].clientY); } }, { passive: false });
+      jz.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === jId) setJoy(t.clientX, t.clientY); }, { passive: false });
+      jz.addEventListener('touchend', resetJoy); jz.addEventListener('touchcancel', resetJoy);
+
+      const bindTap = (id, key) => {
+        const el = $(id);
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); initAudio(); localInput[key] = true; sendP2InputIfNeeded(); }, { passive: false });
+        el.addEventListener('mousedown', () => { initAudio(); localInput[key] = true; sendP2InputIfNeeded(); });
+      };
+      bindTap('tb-punch', 'punch'); bindTap('tb-kick', 'kick'); bindTap('tb-sp', 'sp'); bindTap('tb-grab', 'grab');
+
+      // 选人按钮生成
+      const bar = $('char-bar');
+      ROSTER.forEach((c, idx) => {
+        const b = document.createElement('button');
+        b.className = 'char-btn' + (idx === 0 ? ' active' : '');
+        b.textContent = `${c.name}(${c.spName})`;
+        b.addEventListener('click', () => {
+          document.querySelectorAll('.char-btn').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+          const side = role === 'P2' ? 'P2' : 'P1';
+          if (side === 'P1') p1 = createFighter('P1', idx); else p2 = createFighter('P2', idx);
+          broadcast('pick_char', { side, charIdx: idx });
+        });
+        bar.appendChild(b);
+      });
+
+      $('btn-rematch').addEventListener('click', () => { resetRound(); broadcast('rematch', {}); });
+      $('btn-invite').addEventListener('click', async () => {
+        const url = `${window.location.href.split('?')[0]}?room=${encodeURIComponent(roomId)}`;
+        try { await navigator.clipboard.writeText(url); showToast('已复制对战链接，发给好友即刻 P2 入场！'); } catch (_) { window.prompt('复制链接：', url); }
+      });
+      $('btn-bgm').addEventListener('click', () => { initAudio(); bgmOn = !bgmOn; $('btn-bgm').textContent = `BGM:${bgmOn ? '开' : '关'}`; });
+
+      // ================== 9. 60Hz 固定步长主循环 ==================
+      let last = performance.now(), acc = 0, netTick = 0;
+      function loop(now) {
+        acc += Math.min(0.1, (now - last) / 1000); last = now;
+        while (acc >= 1 / 60) {
+          acc -= 1 / 60;
+          if (role === 'P1') {
+            stepSimulation();
+            netTick++;
+            if (netTick >= 2) {
+              netTick = 0;
+              broadcast('snapshot', { p1, p2, orb, roundTimer, roundOver, winnerText, projectiles });
+            }
+          }
+        }
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      connectSupabase();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
